@@ -1,0 +1,7 @@
+{
+  "name": "Soletre - Autocomplete manager",
+  "version": "0.1.0",
+  "description": "A CC:Tweaked autocomplete manager.",
+  "dependencies": [],
+  "startup": ["09-soletre.lua"]
+}
