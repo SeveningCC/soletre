@@ -20,25 +20,34 @@ There are no automated tests — all testing is manual inside the game.
 
 ## Architecture
 
-**`09-soletre.lua`** — the entire runtime. As a startup script it runs at boot time with full access to the CC:Tweaked environment.
+**`09-soletre.lua`** — the entire runtime. Loads every file in `/sys/autocomplete/` as an autocomplete definition script.
 
-**`package.json`** — EPC package manifest declaring the file as a `startup` type:
+**`package.json`** — EPC package manifest declaring the file as a `startup` type.
 
-```json
-{
-  "name": "Soletre - Autocomplete manager",
-  "version": "0.1.0",
-  "description": "A CC:Tweaked autocomplete manager.",
-  "dependencies": [],
-  "startup": ["09-soletre.lua"]
-}
+### How autocomplete files are loaded
+
+Startup scripts in CC:Tweaked run via `shell.run`, which creates a child shell — `shell` and `require` are not available in `_G`. Soletre uses two techniques to work around this:
+
+1. **`os.queueEvent` + `os.pullEvent`** — yields once so the shell finishes initializing and `shell` becomes available in `_ENV`.
+2. **`loadfile(path, "t", _ENV)`** — loads each autocomplete file with Soletre's own environment, giving it access to `shell`, `require`, `fs`, `textutils`, etc.
+
+### Autocomplete file format
+
+Each file in `/sys/autocomplete/` is a plain script that calls `shell.setCompletionFunction` directly. The program key must be the **resolved path**, not the bare filename:
+
+```lua
+shell.setCompletionFunction(shell.resolveProgram("myprog") or "myprog.lua",
+  function(_, index, text, previous)
+    -- return a list of completion suffixes
+  end)
 ```
+
+Using `"myprog.lua"` as the key does not work — the shell resolves the program to its full path (e.g. `/pkgs/myprog.lua`) before looking up the completion function.
 
 ## CC:Tweaked API notes
 
-- `fs`, `http`, `shell`, `settings`, `textutils` — CC globals, not standard Lua
-- `cc.completion` / `cc.shell.completion` — built-in CC modules for autocomplete helpers
-- `shell.setCompletionFunction(program, fn)` — registers tab-completion for a shell program
-- `shell.getCompletionFunction(program)` — retrieves an existing completion function
+- `fs`, `shell`, `settings`, `textutils` — CC globals, not standard Lua
+- `require("cc.completion")` — provides `completion.choice(text, options, add_space)`
+- `shell.setCompletionFunction(program, fn)` — registers tab-completion; key must be the resolved path
+- `shell.resolveProgram(name)` — returns the full path of a program in PATH
 - `textutils.serialize` / `unserialize` — CC's table serialization (not JSON)
-- No `require` for external modules unless they are installed as EPC `bin` packages on the path
